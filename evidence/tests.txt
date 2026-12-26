@@ -1,0 +1,7 @@
+.........a cup of coffee 0.2923
+a woman in a space suit 0.2884
+a close up photo of a cat 0.3034
+.accepted #2 · 2783 → 836 → 764 inlier
+accepted #2 · 2783 → 836 → 764 inlier | #3 · 1946 → 655 → 520 inlier
+.
+11 passed in 41.05s

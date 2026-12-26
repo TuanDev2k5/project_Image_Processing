@@ -1,0 +1,3 @@
+original mean absolute change vs input 0.0 Laplacian variance 5111.758
+gaussian mean absolute change vs input 15.467 Laplacian variance 44.72
+restored mean absolute change vs input 18.989 Laplacian variance 400.045

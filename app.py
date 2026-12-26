@@ -148,5 +148,6 @@ def export():
 
 if __name__=='__main__':
     from waitress import serve
-    serve(app,host='127.0.0.1',port=int(os.getenv('PORT','8765')),max_request_body_size=65000000)
+    serve(app,host='127.0.0.1',threads=8,port=int(os.getenv('PORT','8765')),max_request_body_size=65000000)
+
 

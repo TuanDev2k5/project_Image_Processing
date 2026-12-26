@@ -79,5 +79,14 @@
       400
     ],
     "sha256": "cc02f8ca188b167c775a7101b5d767d1e71792cf762c33d6fa15a4599b5a8de7"
+  },
+  "0001_18.png": {
+    "url": "https://raw.githubusercontent.com/cszn/FFDNet/master/figs/0001_18.png",
+    "terms": "Darmstadt Noise Dataset real noisy crop via FFDNet authors. Research evaluation only. No redistribution assumed.",
+    "size": [
+      512,
+      512
+    ],
+    "sha256": "4214921925c860546fb115e2beb62f78477f5f84ac88edbce52562e32671cd03"
   }
 }

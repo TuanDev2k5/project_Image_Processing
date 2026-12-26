@@ -1,0 +1,87 @@
+home Không gian làm việc
+XEM TRƯỚC
+Ảnh mẫu · Chelsea
+Chọn ảnh mẫu để bắt đầu
+Thử ảnh này →
+alignment Kết quả căn chỉnh
+
+SIFT → lọc tỉ lệ → RANSAC · tối đa 90 đường mỗi hình
+
+Ảnh ghép đã cắt viền
+↓ Tải
+Toàn khung
+↓ Tải
+Inlier 2
+↓ Tải
+Chồ
+restore So sánh toàn ảnh
+Đầu vào
+↓ Tải
+Gaussian
+↓ Tải
+Non-local Means
+↓ Tải
+Cùng vùng chi tiết
+Đầu vào
+↓ Tải
+Gaussian
+↓ Tải
+Non-local Means
+↓ T
+depth Hiệu ứng
+↓ Tải
+Độ sâu · sáng là gần
+↓ Tải
+Vùng chọn mềm
+↓ Tải
+Biên chủ thể
+↓ Tải
+focus Hiệu ứng
+↓ Tải
+Độ sâu · sáng là gần
+↓ Tải
+Vùng chọn mềm
+↓ Tải
+Biên chủ thể
+↓ Tải
+search Kết quả · 4
+#1 · Phục hồi · 0.2431
+↓ Tải
+#2 · Phục hồi · 0.1875
+↓ Tải
+#3 · Phục hồi · 0.1826
+↓ Tải
+#4 · Phục hồi · 0.1729
+↓ Tải
+empty Kết quả · 4
+#1 · Phục hồi · 0.2431
+↓ Tải
+#2 · Phục hồi · 0.1875
+↓ Tải
+#3 · Phục hồi · 0.1826
+↓ Tải
+#4 · Phục hồi · 0.1729
+↓ Tải
+rejected Kết quả căn chỉnh
+
+SIFT → lọc tỉ lệ → RANSAC · tối đa 90 đường mỗi hình
+
+Sau lọc 2
+↓ Tải
+Trước lọc 2
+↓ Tải
+Tham chiếu
+↓ Tải
+Server PIDs and peak MiB [(33148, 4), (4072, 544)]
+mobile Kết quả · 4
+#1 · Phục hồi · 0.2431
+↓ Tải
+#2 · Phục hồi · 0.1875
+↓ Tải
+#3 · Phục hồi · 0.1826
+↓ Tải
+#4 · Phục hồi · 0.1729
+↓ Tải
+Restart and rebuild OK
+Server PIDs and peak MiB [(21360, 4), (12588, 271)]
+Browser errors []

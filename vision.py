@@ -71,6 +71,23 @@ def align(images):
         if i==1: base=warp
         else: out['overlay'+str(i)]=cv.addWeighted(base,.5,warp,.5,0)
     out['panorama']=np.uint8(np.clip(acc/np.maximum(total[:,:,None],.01),0,255))
+    # Trim the least covered edge until every retained pixel has a source.
+    covered=total>0
+    left,top,right,bottom=0,0,size[0],size[1]
+    while left<right and top<bottom:
+        area=covered[top:bottom,left:right]
+        ratios=[area[0].mean(),area[-1].mean(),area[:,0].mean(),area[:,-1].mean()]
+        side=int(np.argmin(ratios))
+        if ratios[side]==1: break
+        if side==0: top+=1
+        elif side==1: bottom-=1
+        elif side==2: left+=1
+        else: right-=1
+    if area.size<ref.size/6 or not area.all():
+        del out['panorama']
+        return reject('Thiếu vùng ảnh liên tục')
+    out['full']=out['panorama']
+    out['panorama']=out['full'][top:bottom,left:right]
     return out,'accepted',' | '.join(stats)
 
 def restore(im,strength,gt=None,x=50,y=50):
