@@ -92,8 +92,14 @@ def restore():
         if name=='reference' and request.form.get('reference')!='yes':
             raise ValueError('Xác nhận dùng ảnh tham chiếu.')
         gt=request.files.get('clean')
-        return save(vision.restore(read(src/(name+'.png')),number('strength',1,30),
-                     vision.decode(gt.stream) if gt else None,number('x',0,100),number('y',0,100)))
+        im=read(src/(name+'.png'))
+        mode=vision.choose_mode(im,request.form.get('mode','auto'))
+        lift=number('lift',0,100) if 'lift' in request.form else 65
+        out=vision.restore(im,number('strength',1,30),vision.decode(gt.stream) if gt else None,
+                           number('x',0,100),number('y',0,100),mode,lift)
+        def brightness(pic):
+            return round(float(cv.cvtColor(pic,cv.COLOR_BGR2GRAY).mean()),1)
+        return save(out,mode=mode,before=brightness(im),after=brightness(out['restored']))
 
 @app.post('/focus')
 def focus():

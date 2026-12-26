@@ -90,11 +90,30 @@ def align(images):
     out['panorama']=out['full'][top:bottom,left:right]
     return out,'accepted',' | '.join(stats)
 
-def restore(im,strength,gt=None,x=50,y=50):
+def choose_mode(im,mode):
+    if mode not in ('auto','night','denoise'):
+        raise ValueError('Chế độ phục hồi không hợp lệ.')
+    if mode!='auto': return mode
+    gray=cv.cvtColor(im,cv.COLOR_BGR2GRAY)
+    return 'night' if np.median(gray)<75 and gray.mean()<95 else 'denoise'
+
+def shadows(pic,lift):
+    # Use one gain per pixel to preserve hue. Saturated lamps get no gain.
+    peak=pic.max(axis=2).astype(np.float32)/255
+    field=cv.GaussianBlur(peak,(0,0),6)
+    signal=np.maximum(peak,field)
+    gain=1+(lift/100)*3.6*(1-signal)**3
+    gain=np.minimum(gain,1/np.maximum(peak,1/255))
+    return np.clip(np.rint(pic*gain[:,:,None]),0,255).astype(np.uint8)
+
+def restore(im,strength,gt=None,x=50,y=50,mode='denoise',lift=65):
     h,w=im.shape[:2]
     if gt is not None and im.shape!=gt.shape: raise ValueError('Ảnh sạch phải cùng khung và kích thước.')
     result={'original':im,'gaussian':cv.GaussianBlur(im,(5,5),1.2),
             'restored':cv.fastNlMeansDenoisingColored(im,None,strength,strength,7,15)}
+    if mode=='night':
+        result['gaussian']=cv.LUT(im,np.uint8(np.rint(255*(np.arange(256)/255)**(1-lift*.005))))
+        result['restored']=shadows(result['restored'],lift)
     r=min(h//2,w//2,96)
     cx,cy=int(np.clip(w*x/100,r,w-r)),int(np.clip(h*y/100,r,h-r))
     for name,pic in list(result.items()):

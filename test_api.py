@@ -91,3 +91,13 @@ def test_api(client):
     assert client.get('/search?q=a+cup+of+coffee').json['items'][0]['name']==expected['a cup of coffee']
     assert all(hashlib.sha256((app.library/p).read_bytes()).digest()==v for p,v in saved.items())
 
+
+def test_dark_scene(client):
+    a=client.post('/align',data={'photos':upload('leuvenB.jpg')}).json
+    args=dict(id=a['id'],reference='yes',strength=7,x=50,y=50)
+    r=client.post('/restore',data=args).json
+    assert r['mode']=='night'
+    assert r['after']>r['before']+8
+    assert client.post('/restore',data=dict(args,mode='night',lift=101)).status_code==400
+    plain=client.post('/restore',data=dict(args,mode='denoise')).json
+    assert plain['mode']=='denoise' and abs(plain['before']-plain['after'])<4

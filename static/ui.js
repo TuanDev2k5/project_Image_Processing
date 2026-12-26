@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s),side=$('aside'),view=$('article'),error=$('
 const steps=['Căn chỉnh','Phục hồi','Chiều sâu','Tìm ảnh']
 const examples=['chelsea.png','coffee.png','astronaut.png']
 let stage=0,photos=[],urls=[],aligned,restored,focused,confirmed=false,busy=false
-let settings={strength:7,x:50,y:50,radius:8,cut:50}
+let settings={mode:"auto",lift:65,strength:7,x:50,y:50,radius:8,cut:50}
 const labels={full:'Toàn khung',panorama:'Ảnh ghép đã cắt viền',reference:'Tham chiếu',raw:'Trước lọc',ratio:'Sau lọc',inliers:'Inlier',warp:'Sau biến đổi',valid:'Pixel hợp lệ',overlay:'Chồng ảnh',original:'Đầu vào',gaussian:'Gaussian',restored:'Non-local Means',effect:'Hiệu ứng',depth:'Độ sâu · sáng là gần',mask:'Vùng chọn mềm',edge:'Biên chủ thể'}
 function escapeText(t){let a=document.createElement('span');a.textContent=t;return a.innerHTML}
 function card(url,label,full=false){
@@ -58,8 +58,15 @@ function draw(n){
    view.innerHTML='<h2>Kết quả căn chỉnh</h2><p>SIFT → lọc tỉ lệ → RANSAC · tối đa 90 đường mỗi hình</p>'+renderImages(aligned,Object.keys(aligned.images).sort((a,b)=>Number(b==='panorama')-Number(a==='panorama')),'panorama')
   }else view.innerHTML='<div class="row"><h2>'+(photos.length?'Ảnh đầu vào':'Không gian làm việc')+'</h2><small>'+(photos.length?photos.length+' ẢNH':'XEM TRƯỚC')+'</small></div>'+(photos.length?'<div class="grid">'+urls.map((url,i)=>card(url,i?'Góc '+(i+1):'Tham chiếu')).join('')+'</div>':'<figure class="hero"><img src="/static/chelsea.png" alt="Chelsea"><span>Ảnh mẫu · Chelsea</span></figure><figcaption>Chọn ảnh mẫu để bắt đầu<button class="light" data-example="0">Thử ảnh này →</button></figcaption>')
  }else if(n===1){
-  side.innerHTML+='<h1>Giảm nhiễu</h1><p>So sánh Gaussian và Non-local Means trên cùng vùng ảnh.</p>'+slider('strength','Mức khử nhiễu',1,30)+slider('x','Chi tiết ngang (%)',0,100)+slider('y','Chi tiết dọc (%)',0,100)+'<label>Ảnh sạch đối chiếu (tùy chọn)<input type="file" id="clean"></label><button id="run">Phục hồi ảnh</button>'+(restored?'<button id="next" class="light">Chỉnh chiều sâu →</button>':'')
-  view.innerHTML=restored?'<h2>So sánh toàn ảnh</h2>'+renderImages(restored,['original','gaussian','restored'])+'<h2>Cùng vùng chi tiết</h2>'+renderImages(restored,['crop_original','crop_gaussian','crop_restored'])+(restored.images.error_original?'<h2>Sai khác tuyệt đối với ảnh sạch</h2>'+renderImages(restored,['error_original','error_gaussian','error_restored']):''):card(aligned.images.panorama||aligned.images.reference,'Ảnh đầu vào')
+  side.innerHTML+='<h1>Phục hồi ảnh</h1><label>Chế độ<select id="mode"><option value="auto">Tự động theo độ sáng</option><option value="night">Ảnh thiếu sáng</option><option value="denoise">Chỉ giảm nhiễu</option></select></label><p>Tự động nâng vùng tối khi ảnh thiếu sáng. Giữ nguyên vùng đèn đã bão hòa.</p>'+slider('lift','Nâng sáng vùng tối (%)',0,100)+''+slider('strength','Mức khử nhiễu',1,30)+slider('x','Chi tiết ngang (%)',0,100)+slider('y','Chi tiết dọc (%)',0,100)+'<label>Ảnh sạch đối chiếu (tùy chọn)<input type="file" id="clean"></label><button id="run">Phục hồi ảnh</button>'+(restored?'<button id="next" class="light">Chỉnh chiều sâu →</button>':'')
+  $('#mode').value=settings.mode
+  const toggle=()=>{$('#lift').parentElement.hidden=$('#mode').value==='denoise'}
+  $('#mode').onchange=e=>{settings.mode=e.target.value;toggle()}
+  toggle()
+  const night=restored?.mode==='night'
+  labels.gaussian=night?'Gamma':'Gaussian'
+  labels.restored=night?'Khử nhiễu + nâng sáng':'Non-local Means'
+  view.innerHTML=restored?'<p class="status">'+(night?'Ảnh thiếu sáng':'Giảm nhiễu')+' · Độ sáng trung bình '+restored.before+' → '+restored.after+' / 255</p><h2>So sánh toàn ảnh</h2>'+renderImages(restored,['original','gaussian','restored'])+'<h2>Cùng vùng chi tiết</h2>'+renderImages(restored,['crop_original','crop_gaussian','crop_restored'])+(restored.images.error_original?'<h2>Sai khác tuyệt đối với ảnh sạch</h2>'+renderImages(restored,['error_original','error_gaussian','error_restored']):''):card(aligned.images.panorama||aligned.images.reference,'Ảnh đầu vào')
  }else if(n===2){
   side.innerHTML+='<h1>Làm nổi chủ thể</h1><p>Giữ nét vùng gần và làm mờ dần hậu cảnh.</p>'+slider('radius','Độ mờ',0,20)+slider('cut','Ngưỡng gần (%)',1,99)+'<button id="run">Áp dụng hiệu ứng</button>'+(focused?'<label><input style="width:auto" type="checkbox" id="extra"> Lập chỉ mục cả ảnh hiệu ứng</label><button id="next" class="light">Lưu và tìm ảnh →</button>':'')
   view.innerHTML=focused?renderImages(focused,['effect','depth','mask','edge'],'effect'):card(restored.images.restored,'Ảnh phục hồi')
