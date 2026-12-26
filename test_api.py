@@ -101,3 +101,49 @@ def test_dark_scene(client):
     assert client.post('/restore',data=dict(args,mode='night',lift=101)).status_code==400
     plain=client.post('/restore',data=dict(args,mode='denoise')).json
     assert plain['mode']=='denoise' and abs(plain['before']-plain['after'])<4
+
+def test_auto_independent_of_filename(client):
+    results=[]
+    for name in ['renamed.png','night_blur_noise.jpg']:
+        a=client.post('/align',data={'photos':(upload('text_motion.jpg')[0],name)}).json
+        r=client.post('/restore',data=dict(id=a['id'],reference='yes',strength=7,x=50,y=50)).json
+        assert r['detail']>0
+        results.append(client.get(r['images']['restored']).data)
+    assert results[0]==results[1]
+
+def test_adaptive_levels():
+    assert vision.profile(photo('0001_18.png'))['strength']>vision.profile(photo('coffee.png'))['strength']
+    assert vision.profile(photo('leuvenB.jpg'))['lift']>vision.profile(photo('coffee.png'))['lift']
+    z=models.depth(photo('chelsea.png'))
+    t=models.threshold(z)
+    assert 0<t<1 and .05<(z>t).mean()<.95
+
+@pytest.mark.parametrize('vertical',[False,True])
+def test_click_geometry(vertical):
+    import subjects
+    im=photo('coffee.png')
+    if vertical: im=np.ascontiguousarray(np.rot90(im))
+    im=vision.cv.resize(im,(287,431) if vertical else (513,335))
+    h,w=im.shape[:2]
+    points=[[.4,.6 if vertical else .4,1],[.02,.02,0]]
+    mask=subjects.segment(subjects.encode(im),im.shape,points)
+    assert mask.shape==(h,w)
+    assert mask[int(points[0][1]*h),int(.4*w)]>.5 and mask[int(.02*h),int(.02*w)]<.5
+    with pytest.raises(ValueError): subjects.validate([[1.1,0,1]])
+
+def test_subject_identity():
+    import subjects
+    im=photo('coffee.png')
+    mask=subjects.salient(im)
+    assert mask[160,245]>.9 and mask[6,6]<.1
+    f=models.focus(im,models.depth(im),10,.5,mask)
+    assert np.array_equal(im[160,245],f['effect'][160,245])
+    assert np.any(im[f['mask']==0]!=f['effect'][f['mask']==0])
+
+def test_light_controls(client):
+    a=client.post('/align',data={'photos':upload('coffee.png')}).json
+    args=dict(id=a['id'],mode='light',reference='yes',strength=7,x=50,y=50,lift=0,highlights=80)
+    dark=client.post('/restore',data=args).json
+    bright=client.post('/restore',data=dict(args,lift=60,highlights=0)).json
+    assert dark['after']<dark['before']<bright['after']
+    assert client.post('/restore',data=dict(args,highlights=101)).status_code==400

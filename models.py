@@ -29,13 +29,28 @@ def depth(im):
     a,b=np.percentile(z,[2,98])
     return cv.resize(np.clip((z-a)/max(b-a,1e-6),0,1).astype('float32'),(w,h))
 
-def focus(im,z,radius,cut):
-    m=np.clip((z-cut+.12)/.24,0,1)
-    m=cv.GaussianBlur(m*m*(3-2*m),(0,0),2)
+def threshold(z):
+    # Otsu separates depth clusters. Limit sensitivity to small extreme regions.
+    t,_=cv.threshold(np.uint8(z*255),0,255,cv.THRESH_BINARY+cv.THRESH_OTSU)
+    lo,hi=np.percentile(z,[20,85])
+    return float(np.clip(np.clip(t/255,lo,hi),.01,.99))
+
+def focus(im,z,radius,cut,subject=None):
+    if subject is None:
+        m=np.clip((z-cut+.12)/.24,0,1)
+        m=m*m*(3-2*m)
+    else:
+        # Let the object silhouette override inconsistent monocular depth.
+        m=np.clip((subject-.12)/.76,0,1)
+    m=cv.GaussianBlur(m,(0,0),max(.65,min(im.shape[:2])/600))
     fg=m[:,:,None]
     if radius:
         def blur(x): return cv.GaussianBlur(x,(0,0),radius)
         bg=blur(im*(1-fg))/np.maximum(blur(1-m)[:,:,None],.0001)
+        if subject is not None:
+            # Farther surfaces receive more blur even at equal mask probability.
+            weight=(1-.45*z)[:,:,None]
+            bg=bg*weight+im*(1-weight)
         effect=np.clip(np.rint(im*fg+bg*(1-fg)),0,255).astype('uint8')
     else: effect=im.copy()
     edge=im.copy()

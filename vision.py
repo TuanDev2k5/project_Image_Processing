@@ -17,6 +17,19 @@ def corners(im):
     return np.float32([[0,0],[w,0],[w,h],[0,h]])
 
 def align(images):
+    first=_align(images)
+    if len(images)!=3 or first[1]!='rejected':
+        return first
+    # A central view may overlap both others even when the outer views do not.
+    for i in (1,2):
+        order=[i]+[j for j in range(3) if j!=i]
+        out,state,reason=_align([images[j] for j in order])
+        if state=='accepted':
+            sequence=', '.join(str(j+1) for j in order)
+            return out,state,f'Thứ tự mới (mốc trước) {sequence}. {reason}'
+    return first
+
+def _align(images):
     ref=images[0]
     out={'reference':ref}
     def reject(reason):
@@ -63,14 +76,31 @@ def align(images):
     for i,(im,H) in enumerate(zip(images,transforms),1):
         warp=cv.warpPerspective(im,shift@H,size)
         mask=cv.warpPerspective(np.full(im.shape[:2],255,np.uint8),shift@H,size,flags=cv.INTER_NEAREST)
-        wt=cv.distanceTransform(np.pad(mask,1),cv.DIST_L2,3)[1:-1,1:-1]
-        acc+=warp*wt[:,:,None]
-        total+=wt
         out['warp'+str(i)]=warp
         out['valid'+str(i)]=mask
         if i==1: base=warp
         else: out['overlay'+str(i)]=cv.addWeighted(base,.5,warp,.5,0)
-    out['panorama']=np.uint8(np.clip(acc/np.maximum(total[:,:,None],.01),0,255))
+    warps=[out['warp'+str(i+1)] for i in range(len(images))]
+    masks=[out['valid'+str(i+1)] for i in range(len(images))]
+    # Minimize seam disagreement, then soften the transition over a few pixels.
+    try:
+        seams=cv.detail_DpSeamFinder('COLOR_GRAD').find(
+            warps,[(0,0)]*len(images),[m.copy() for m in masks])
+    except cv.error:
+        seams=None
+    for i,(warp,mask) in enumerate(zip(warps,masks)):
+        if seams is None:
+            wt=cv.distanceTransform(np.pad(mask,1),cv.DIST_L2,3)[1:-1,1:-1]
+        else:
+            seam=seams[i].get() if isinstance(seams[i],cv.UMat) else seams[i]
+            wt=cv.GaussianBlur(np.float32(seam>0),(0,0),3)*(mask>0)
+        acc+=warp*wt[:,:,None]
+        total+=wt
+    for warp,mask in zip(warps,masks):
+        holes=(total<1e-5)&(mask>0)
+        acc[holes]=warp[holes]
+        total[holes]=1
+    out['panorama']=np.uint8(np.clip(np.rint(acc/np.maximum(total[:,:,None],1e-5)),0,255))
     # Trim the least covered edge until every retained pixel has a source.
     covered=total>0
     left,top,right,bottom=0,0,size[0],size[1]
@@ -91,29 +121,86 @@ def align(images):
     return out,'accepted',' | '.join(stats)
 
 def choose_mode(im,mode):
-    if mode not in ('auto','night','denoise'):
+    if mode not in ('auto','night','denoise','deblur','light'):
         raise ValueError('Chế độ phục hồi không hợp lệ.')
     if mode!='auto': return mode
     gray=cv.cvtColor(im,cv.COLOR_BGR2GRAY)
     return 'night' if np.median(gray)<75 and gray.mean()<95 else 'denoise'
 
+def profile(im):
+    """Estimate settings from pixels alone, before any comparison with clean data."""
+    gray=cv.cvtColor(im,cv.COLOR_BGR2GRAY)
+    # Bound intermediate memory on large panoramas. Retain original pixel scale.
+    step=max(1,int(np.ceil(np.sqrt(gray.size/900000))))
+    def gradient(sigma):
+        y=cv.GaussianBlur(gray.astype(np.float32),(0,0),sigma)
+        return cv.magnitude(cv.Sobel(y,cv.CV_32F,1,0),cv.Sobel(y,cv.CV_32F,0,1))[::step,::step].copy()
+    fine=gradient(.7)
+    coarse=gradient(2.1)
+    flat=coarse<=np.percentile(coarse,40)
+    # Robust noise estimate from second differences in low-gradient areas.
+    kernel=np.float32([[1,-2,1],[-2,4,-2],[1,-2,1]])
+    residual=cv.filter2D(im,cv.CV_32F,kernel)[::step,::step][flat]
+    sigma=float(np.median(np.abs(residual))/(6*.67449))
+    edge=float(np.percentile(fine,98))
+    spread=float(np.percentile(coarse,98))/max(edge,1)
+    strength=int(np.clip(round(.84*sigma),0,26)) if sigma>=2 else 0
+    # Diffuse edges survive reblurring. Avoid sharpening featureless or noisy areas.
+    softness=np.clip((spread-.43)*2.8,0,1)
+    detail=int(round(85*softness*min(1,edge/60)*np.clip(1-sigma/12,0,1)))
+    mode=choose_mode(im,'auto')
+    # Evaluate both shadows and highlights. Backlit subjects can be dark even
+    # when the frame average looks normal.
+    low,median,high=np.percentile(gray,[20,50,90])
+    lift=int(np.clip(105-median,15,90)) if mode=='night' else 0
+    if high>185 and low<55:
+        lift=max(lift,round(.85*(55-low)))
+    # Strong noise can bias exposure estimates and is amplified by gain.
+    lift=round(lift*np.clip(1-max(0,sigma-4)/14,0,1))
+    mode='night' if lift else 'denoise'
+    # Only compress upper midtones when a broad part of the image is bright.
+    highlights=int(np.clip((median-155)*.9+(high-225)*.45,0,70)) if high>220 else 0
+    return dict(mode=mode,strength=strength,lift=lift,detail=detail,highlights=highlights)
+
+def recover_edges(pic,amount):
+    """Limited Richardson-Lucy iterations for mild approximately Gaussian blur."""
+    y=cv.cvtColor(pic,cv.COLOR_BGR2GRAY).astype(np.float32)+1
+    estimate=y.copy()
+    def psf(a): return cv.GaussianBlur(a,(0,0),1.15)
+    for _ in range(5):
+        estimate*=psf(y/np.maximum(psf(estimate),1))
+        np.clip(estimate,1,256,out=estimate)
+    delta=np.clip(estimate-y,-22,22)*(amount/100)
+    return np.uint8(np.clip(np.rint(pic+delta[:,:,None]),0,255))
+
 def shadows(pic,lift):
     # Use one gain per pixel to preserve hue. Saturated lamps get no gain.
     peak=pic.max(axis=2).astype(np.float32)/255
-    field=cv.GaussianBlur(peak,(0,0),6)
+    field=cv.GaussianBlur(peak,(0,0),max(1,min(pic.shape[:2])*.008))
     signal=np.maximum(peak,field)
     gain=1+(lift/100)*3.6*(1-signal)**3
     gain=np.minimum(gain,1/np.maximum(peak,1/255))
     return np.clip(np.rint(pic*gain[:,:,None]),0,255).astype(np.uint8)
 
-def restore(im,strength,gt=None,x=50,y=50,mode='denoise',lift=65):
+def restore(im,strength,gt=None,x=50,y=50,mode='denoise',lift=65,detail=0,highlights=0):
     h,w=im.shape[:2]
     if gt is not None and im.shape!=gt.shape: raise ValueError('Ảnh sạch phải cùng khung và kích thước.')
     result={'original':im,'gaussian':cv.GaussianBlur(im,(5,5),1.2),
-            'restored':cv.fastNlMeansDenoisingColored(im,None,strength,strength,7,15)}
-    if mode=='night':
-        result['gaussian']=cv.LUT(im,np.uint8(np.rint(255*(np.arange(256)/255)**(1-lift*.005))))
-        result['restored']=shadows(result['restored'],lift)
+            'restored':cv.fastNlMeansDenoising(im,None,strength,7,15) if strength else im.copy()}
+    if detail:
+        result['restored']=recover_edges(result['restored'],detail)
+        if mode!='night':
+            result['gaussian']=cv.addWeighted(im,1.6,result['gaussian'],-.6,0)
+    if mode in ('night','light') or highlights:
+        result['gaussian']=cv.LUT(im,np.uint8(np.rint(255*(np.arange(256)/255)**(1-lift*.005+highlights*.006))))
+        if lift:
+            result['restored']=shadows(result['restored'],lift)
+        if highlights:
+            # A monotonic S-curve shoulder, preserving true black and white.
+            pic=result['restored']
+            v=pic.max(axis=2).astype(np.float32)/255
+            gain=1-(highlights/100)*1.8*v*v*(1-v)
+            result['restored']=np.uint8(np.rint(pic*gain[:,:,None]))
     r=min(h//2,w//2,96)
     cx,cy=int(np.clip(w*x/100,r,w-r)),int(np.clip(h*y/100,r,h-r))
     for name,pic in list(result.items()):

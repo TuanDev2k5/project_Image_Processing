@@ -7,7 +7,7 @@ from flask import Flask, request, send_from_directory, send_file
 from werkzeug.exceptions import HTTPException
 import cv2 as cv
 import numpy as np
-import models, vision
+import models, vision, subjects, json
 
 app=Flask(__name__)
 app.config.update(MAX_CONTENT_LENGTH=64000000,TRUSTED_HOSTS=['localhost','127.0.0.1'])
@@ -93,13 +93,23 @@ def restore():
             raise ValueError('Xác nhận dùng ảnh tham chiếu.')
         gt=request.files.get('clean')
         im=read(src/(name+'.png'))
-        mode=vision.choose_mode(im,request.form.get('mode','auto'))
+        requested=request.form.get('mode','auto')
+        mode=vision.choose_mode(im,requested)
+        strength=number('strength',1,30)
         lift=number('lift',0,100) if 'lift' in request.form else 65
-        out=vision.restore(im,number('strength',1,30),vision.decode(gt.stream) if gt else None,
-                           number('x',0,100),number('y',0,100),mode,lift)
+        detail=number('detail',0,100) if 'detail' in request.form else 65
+        highlights=number('highlights',0,100) if 'highlights' in request.form else 0
+        if requested=='auto':
+            params=vision.profile(im)
+        else:
+            params=dict(mode=mode,strength=strength if mode not in ('deblur','light') else 0,
+                        lift=lift if mode in ('night','light') else 0,
+                        highlights=highlights if mode=='light' else 0,detail=detail if mode=='deblur' else 0)
+        out=vision.restore(im,gt=vision.decode(gt.stream) if gt else None,
+                           x=number('x',0,100),y=number('y',0,100),**params)
         def brightness(pic):
             return round(float(cv.cvtColor(pic,cv.COLOR_BGR2GRAY).mean()),1)
-        return save(out,mode=mode,before=brightness(im),after=brightness(out['restored']))
+        return save(out,**params,before=brightness(im),after=brightness(out['restored']))
 
 @app.post('/focus')
 def focus():
@@ -111,7 +121,33 @@ def focus():
         else:
             z=models.depth(im)
             np.save(cache,z)
-        return save(models.focus(im,z,number('radius',0,20),number('cut',1,99)/100))
+        cut=number('cut',0,99)/100 or models.threshold(z)
+        method=request.form.get('subject','depth')
+        mask=None
+        if method=='auto':
+            path=src/'salient.npy'
+            if path.exists():
+                mask=np.load(path,allow_pickle=False)
+            else:
+                mask=subjects.salient(im)
+                np.save(path,mask)
+            if not .002<(mask>.5).mean()<.98:
+                method='fallback'
+                mask=None
+        elif method=='points':
+            points=json.loads(request.form.get('points','[]'))
+            subjects.validate(points)
+            path=src/'embedding.npy'
+            if path.exists():
+                embedding=np.load(path,allow_pickle=False)
+            else:
+                embedding=subjects.encode(im)
+                np.save(path,embedding)
+            mask=subjects.segment(embedding,im.shape,points)
+        elif method!='depth':
+            raise ValueError('Chế độ chọn chủ thể không hợp lệ.')
+        return save(models.focus(im,z,number('radius',0,20),cut,mask),
+                    method=method,cut=round(cut*100))
 
 @app.post('/archive')
 def archive():

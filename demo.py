@@ -90,11 +90,12 @@ with tempfile.TemporaryDirectory() as d,sync_playwright() as pw:
         page.mouse.wheel(0,-780)
         page.wait_for_timeout(600)
         click('#next')
+        page.select_option('#mode','denoise')
         slider('strength',5)
         click('#run')
         shot('restore')
         click('#next')
-        slider('cut',17); slider('radius',3)
+        page.select_option('#subject','depth'); slider('cut',17); slider('radius',3)
         click('#run')
         shot('depth')
         slider('radius',14)
@@ -140,6 +141,3 @@ with tempfile.TemporaryDirectory() as d,sync_playwright() as pw:
         browser.close()
     print('Browser errors',errors)
     assert not errors
-
-
-

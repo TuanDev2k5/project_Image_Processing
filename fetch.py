@@ -4,7 +4,12 @@ import hashlib, requests
 ROOT = Path(__file__).resolve().parent / "weights"
 clip = 'Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/'
 depth = 'onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/'
+sam = 'Acly/MobileSAM/resolve/0d3b403339b4674a82493d5e97964dd78089ddc8/'
+isnet = 'x-Liola-x/isnet-general-use-onnx/resolve/362ef325895d0d088b979de093494da7e6f17047/'
 files = {
+    'subject.onnx': (isnet+'isnet-general-use.onnx','4c56bbc21588459dda11efba5a4a8ee163969da109ae170fb1988c1c2ea4a90a'),
+    'encoder.onnx': (sam+'mobile_sam_image_encoder.onnx','580f5fb648ea1062c0aabc26217aed56921985f03f0cbbd852bba81d760cc749'),
+    'decoder.onnx': (sam+'sam_mask_decoder_multi.onnx','8976b90a87ba50a6a72217a5ff994f7d25ce16f2229fcc1ed259e1294c622ffe'),
     'depth.onnx': (depth+'onnx/model.onnx','afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c'),
     'vision.onnx': (clip+'onnx/vision_model_quantized.onnx','583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299'),
     'text.onnx': (clip+'onnx/text_model_quantized.onnx','73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a'),
