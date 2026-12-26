@@ -5,7 +5,7 @@ let stage=0,photos=[],urls=[],aligned,restored,focused,confirmed=false,busy=fals
 let settings={mode:"auto",glare:75,retinex:40,lift:65,highlights:0,strength:7,x:50,y:50,radius:8,cut:0,detail:65}
 let subject='auto',points=[],pointLabel=1
 function resetSubject(){subject='auto';points=[];pointLabel=1;focused=null}
-const labels={glare:'Mức giảm lóa theo pixel',full:'Toàn khung',panorama:'Ảnh ghép đã cắt viền',reference:'Tham chiếu',raw:'Trước lọc',ratio:'Sau lọc',inliers:'Inlier',warp:'Sau biến đổi',valid:'Pixel hợp lệ',overlay:'Chồng ảnh',original:'Đầu vào',gaussian:'Gaussian',restored:'Non-local Means',effect:'Hiệu ứng',depth:'Độ sâu · sáng là gần',mask:'Vùng chọn mềm',edge:'Biên chủ thể'}
+const labels={marked:'Nguồn sáng phát hiện',sources:'Mặt nạ nguồn sáng',guard:'Vùng bảo vệ',corrected:'Ngay sau giảm lóa',glare:'Mức giảm lóa theo pixel',full:'Toàn khung',panorama:'Ảnh ghép đã cắt viền',reference:'Tham chiếu',raw:'Trước lọc',ratio:'Sau lọc',inliers:'Inlier',warp:'Sau biến đổi',valid:'Pixel hợp lệ',overlay:'Chồng ảnh',original:'Đầu vào',gaussian:'Gaussian',restored:'Non-local Means',effect:'Hiệu ứng',depth:'Độ sâu · sáng là gần',mask:'Vùng chọn mềm',edge:'Biên chủ thể'}
 function escapeText(t){let a=document.createElement('span');a.textContent=t;return a.innerHTML}
 function card(url,label,full=false){
  return '<figure class="'+(full?'primary':'')+'"><img alt="'+label+'" src="'+url+'"><figcaption>'+label+(url.startsWith('/')?'<a download href="'+url+'">↓ Tải</a>':'')+'</figcaption></figure>'
@@ -84,7 +84,7 @@ function draw(n){
   labels.restored=applied.length?'Ảnh phục hồi':'Giữ nguyên ảnh'
   view.innerHTML=restored?'<p class="status">'+(applied.join(' · ')||'Giữ nguyên ảnh vì mức xử lý bằng 0')+' · Độ sáng trung bình '+restored.before+' → '+restored.after+' / 255</p><div class="row"><h2>So sánh toàn ảnh</h2><button class="light" id="compare">Trước và sau</button></div>'+renderImages(restored,['original','gaussian','restored'])+'<h2>Cùng vùng chi tiết</h2>'+renderImages(restored,['crop_original','crop_gaussian','crop_restored'])+(restored.images.error_original?'<h2>Sai khác tuyệt đối với ảnh sạch</h2>'+renderImages(restored,['error_original','error_gaussian','error_restored']):''):card(aligned.images.panorama||aligned.images.reference,'Ảnh đầu vào')
   if(restored?.images.glare){
-   view.insertAdjacentHTML('beforeend','<h2>Vùng giảm lóa</h2><p>Vùng càng sáng, lượng ánh sáng ước tính đã loại bỏ càng lớn. Phần trăm phía trên là mức chỉnh của bộ lọc.</p>'+renderImages(restored,['glare']))
+   view.insertAdjacentHTML('beforeend','<h2>Kiểm tra vùng giảm lóa</h2><p>Viền xanh đánh dấu các cụm nguồn sáng. Vệt sáng có thể kéo dài ngoài viền. Vùng trắng trên bản đồ bảo vệ không được tăng sáng trở lại.</p>'+renderImages(restored,['marked','sources','glare','guard'])+'<h2>So sánh sau khi nâng sáng</h2>'+renderImages(restored,['corrected','restored']))
   }else if(restored&&['night','light'].includes(settings.mode)&&settings.glare){
    view.insertAdjacentHTML('beforeend','<p>Không tìm thấy nguồn sáng gây lóa đủ rõ để áp dụng bộ lọc.</p>')
   }

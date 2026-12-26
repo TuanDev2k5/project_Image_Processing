@@ -113,8 +113,7 @@ def restore():
                            x=number('x',0,100),y=number('y',0,100),**params)
         def brightness(pic):
             return round(float(cv.cvtColor(pic,cv.COLOR_BGR2GRAY).mean()),1)
-        if 'glare' in out and not out['glare'].any():
-            del out['glare']
+        if 'glare' not in out:
             params['glare']=0
         return save(out,**params,before=brightness(im),after=brightness(out['restored']))
 

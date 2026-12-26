@@ -30,6 +30,10 @@ if __name__=='__main__':
         assert params['glare']>0
         out=restore(im,**params)
         assert out['glare'].max()>0 and np.isfinite(out['restored']).all()
+        protected=out['guard']==255
+        assert protected.any() and out['sources'].any()
+        assert np.all(out['restored'][protected]<=out['corrected'][protected])
+        assert np.all(protected[out['glare']>=10])
         assert profile(np.rot90(im).copy())['glare']>0
         assert profile(cv.resize(im,None,fx=.5,fy=.5,interpolation=cv.INTER_AREA))['glare']>0
         print(path.name,'detected, rotated and reduced',params['glare'])

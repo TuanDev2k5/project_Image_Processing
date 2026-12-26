@@ -161,7 +161,7 @@ def profile(im):
     mode='night' if lift else 'denoise'
     # Only compress upper midtones when a broad part of the image is bright.
     highlights=int(np.clip((median-155)*.9+(high-225)*.45,0,70)) if high>220 else 0
-    _,glare=lighting.evidence(im)
+    _,glare,_,_=lighting.detect(im)
     # Weight local contrast by exposure. Limit it in very noisy photographs.
     retinex=round(min(52,lift*.65+glare*.15)*max(0,1-sigma/24))
     return dict(mode=mode,strength=strength,lift=lift,detail=detail,
@@ -194,7 +194,11 @@ def restore(im,strength,gt=None,x=50,y=50,mode='denoise',lift=65,detail=0,highli
             'restored':cv.fastNlMeansDenoising(im,None,strength,7,15) if strength else im.copy()}
     mask=None
     if glare:
-        result['restored'],mask=lighting.deflare(result['restored'],glare)
+        corrected,mask,sources,guard=lighting.correct(im,glare)
+        # Apply correction measured on the original before denoising can
+        # smooth away tiny light sources. Do not amplify noise in the core.
+        corrected=cv.subtract(result['restored'],cv.subtract(im,corrected))
+        result['restored']=corrected
     if detail:
         result['restored']=recover_edges(result['restored'],detail)
         if mode!='night':
@@ -211,12 +215,15 @@ def restore(im,strength,gt=None,x=50,y=50,mode='denoise',lift=65,detail=0,highli
             v=pic.max(axis=2).astype(np.float32)/255
             gain=1-(highlights/100)*1.8*v*v*(1-v)
             result['restored']=np.uint8(np.rint(pic*gain[:,:,None]))
+    if mask is not None:
+        result['restored']=lighting.protect(corrected,result['restored'],guard)
     r=min(h//2,w//2,96)
     cx,cy=int(np.clip(w*x/100,r,w-r)),int(np.clip(h*y/100,r,h-r))
     for name,pic in list(result.items()):
         result['crop_'+name]=pic[cy-r:cy+r,cx-r:cx+r]
         if gt is not None: result['error_'+name]=cv.absdiff(gt,pic)
-    if mask is not None:
-        result['glare']=mask
+    if mask is not None and mask.any():
+        result.update(glare=mask,sources=sources,guard=guard,corrected=corrected,
+                      marked=lighting.mark_sources(im,sources))
     return result
 
