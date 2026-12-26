@@ -11,7 +11,7 @@ def ramp(x, start, end):
 def small(im,limit=512):
     h,w=im.shape[:2]
     scale=min(1,limit/max(h,w))
-    return cv.resize(im,(round(w*scale),round(h*scale)),interpolation=cv.INTER_AREA)
+    return cv.resize(im,(max(1,round(w*scale)),max(1,round(h*scale))),interpolation=cv.INTER_AREA)
 
 
 def smooth(x,sigma):
@@ -51,7 +51,7 @@ def broad_field(im):
     region=np.exp(-.5*(distance/.21)**2)
     # Feather the source support much more broadly than the light core.
     glow=smooth(region,.035*span)*(1-.87*ramp(roughness,.022,.085))
-    darkness=1-ramp(float(np.median(y)),.43,.71)
+    darkness=1-ramp(float(np.median(y)),.43,.57)
     confidence=ramp(float(np.percentile(contrast[supported],85)),.08,.26)
     level=round(90*darkness*confidence)
     if level<25:

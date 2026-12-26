@@ -57,11 +57,15 @@ def focus(im,z,radius,cut,subject=None):
     cv.drawContours(edge,cv.findContours(np.uint8(m>.5),cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE)[0],-1,(30,255,175),2)
     return dict(depth=cv.applyColorMap(np.uint8(255*z),cv.COLORMAP_INFERNO),mask=np.uint8(m*255),edge=edge,effect=effect)
 
+@lru_cache(maxsize=2)
+def _tokenizer(path):
+    return Tokenizer.from_file(path)
+
 def embed(value):
     if isinstance(value,str):
         if not value.strip(): raise ValueError('Nhập mô tả bằng tiếng Anh.')
         if not ready('tokenizer.json'): raise ValueError('Thiếu tokenizer. Chạy setup.cmd.')
-        ids=Tokenizer.from_file(str(ROOT/'tokenizer.json')).encode(value.strip().lower()).ids
+        ids=_tokenizer(str(ROOT/'tokenizer.json')).encode(value.strip().lower()).ids
         if len(ids)>77: raise ValueError('Hãy rút ngắn mô tả xuống 77 token.')
         vec=session('text').run(None,{'input_ids':np.array([ids],dtype=np.int64)})[0][0]
     else:
@@ -71,6 +75,7 @@ def embed(value):
         x=tensor(cv.resize(crop,(224,224),interpolation=cv.INTER_CUBIC),
                  [.48145466,.4578275,.40821073],[.26862954,.26130258,.27577711])
         vec=session('vision').run(None,{'pixel_values':x})[0][0]
-    return vec/np.linalg.norm(vec)
+    norm=float(np.linalg.norm(vec))
+    return (vec/np.float32(max(norm,1e-12))).astype(np.float32)
 
 

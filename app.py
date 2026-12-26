@@ -3,7 +3,8 @@ from contextlib import closing
 from threading import RLock
 from uuid import uuid4
 from pathlib import Path
-from flask import Flask, request, send_from_directory, send_file
+from urllib.parse import quote
+from flask import Flask, request, send_from_directory, send_file, abort
 from werkzeug.exceptions import HTTPException
 import cv2 as cv
 import numpy as np
@@ -68,7 +69,10 @@ def save(images,**meta):
 def home(): return app.send_static_file('index.html')
 
 @app.get('/runs/<key>/<name>')
-def asset(key,name): return send_from_directory(runs,key+'/'+name)
+def asset(key,name):
+    if not re.fullmatch('[0-9a-f]{32}',key) or not name.endswith('.png'):
+        abort(404)
+    return send_from_directory(runs,key+'/'+name)
 
 @app.get('/collection/<name>')
 def photo(name): return send_from_directory(library,name)
@@ -121,14 +125,22 @@ def restore():
 def focus():
     with lock:
         src=runpath()
+        radius=number('radius',0,20)
+        cut_raw=number('cut',0,99)
+        method=request.form.get('subject','depth')
+        if method not in ('depth','auto','points'):
+            raise ValueError('Chế độ chọn chủ thể không hợp lệ.')
+        points=None
+        if method=='points':
+            points=json.loads(request.form.get('points','[]'))
+            subjects.validate(points)
         im=read(src/'restored.png')
         cache=src/'z.npy'
         if cache.exists(): z=np.load(cache,allow_pickle=False)
         else:
             z=models.depth(im)
             np.save(cache,z)
-        cut=number('cut',0,99)/100 or models.threshold(z)
-        method=request.form.get('subject','depth')
+        cut=cut_raw/100 or models.threshold(z)
         mask=None
         if method=='auto':
             path=src/'salient.npy'
@@ -141,8 +153,6 @@ def focus():
                 method='fallback'
                 mask=None
         elif method=='points':
-            points=json.loads(request.form.get('points','[]'))
-            subjects.validate(points)
             path=src/'embedding.npy'
             if path.exists():
                 embedding=np.load(path,allow_pickle=False)
@@ -150,9 +160,7 @@ def focus():
                 embedding=subjects.encode(im)
                 np.save(path,embedding)
             mask=subjects.segment(embedding,im.shape,points)
-        elif method!='depth':
-            raise ValueError('Chế độ chọn chủ thể không hợp lệ.')
-        return save(models.focus(im,z,number('radius',0,20),cut,mask),
+        return save(models.focus(im,z,radius,cut,mask),
                     method=method,cut=round(cut*100))
 
 @app.post('/archive')
@@ -181,7 +189,7 @@ def search():
     q=request.args.get('q')
     with lock,closing(db()) as c:
         query=None if q is None else models.embed(q)
-        rows=[dict(name=n,url='/collection/'+n,score=None if query is None else float(query@np.frombuffer(v,np.float32)))
+        rows=[dict(name=n,url='/collection/'+quote(n,safe=''),score=None if query is None else float(query@np.frombuffer(v,np.float32)))
               for n,v in c.execute('SELECT name,embedding FROM photos ORDER BY rowid DESC')]
     if query is not None: rows.sort(key=lambda r:-r['score'])
     return {'items':rows}

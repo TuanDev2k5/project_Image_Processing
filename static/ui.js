@@ -41,7 +41,7 @@ function load(files){
  if(!files.length||files.length>3)throw Error('Chọn từ 1 đến 3 ảnh.')
  urls.forEach(u=>URL.revokeObjectURL(u))
  photos=Array.from(files);urls=photos.map(f=>URL.createObjectURL(f))
- aligned=restored=focused=null;confirmed=false;settings.mode='auto';settings.cut=0;draw(0)
+ aligned=restored=focused=null;confirmed=false;settings.mode='auto';settings.cut=0;resetSubject();draw(0)
 }
 function draw(n){
  stage=n;error.hidden=true
@@ -73,7 +73,7 @@ function draw(n){
   $('#mode').onchange=e=>{settings.mode=e.target.value;toggle()}
   toggle()
   const night=restored?.mode==='night'
-  labels.gaussian=(night||restored?.mode==='light'||restored?.highlights||restored?.glare||restored?.retinex)?'Gamma':restored?.detail?'Làm nét cơ bản':'Gaussian'
+  labels.gaussian=(restored?.lift||restored?.highlights)?'Gamma':restored?.detail?'Làm nét cơ bản':'Gaussian'
   const applied=[]
   if(restored?.glare)applied.push('Giảm lóa '+restored.glare+'%')
   if(restored?.retinex)applied.push('Retinex và lọc giữ biên '+restored.retinex+'%')
@@ -104,11 +104,11 @@ function draw(n){
   $('#query').onkeydown=e=>{if(e.key==='Enter')$('#run').click()}
   view.innerHTML=''
  }
- window.scrollTo(0,0)
+ if(!(n===2&&focused&&subject==='points'))window.scrollTo(0,0)
 }
 async function search(q){
  const {items}=await api('search'+(q===undefined?'':'?q='+encodeURIComponent(q)))
- view.innerHTML='<h2>'+ (q?'Kết quả':'Bộ sưu tập')+' · '+items.length+'</h2>'+(items.length?'<div class="grid">'+items.map((t,i)=>card(encodeURI(t.url),'#'+(i+1)+' · '+(t.name.endsWith('_effect.png')?'Hiệu ứng':'Phục hồi')+(t.score==null?'':' · '+t.score.toFixed(4)))).join('')+'</div>':'<p>Chưa có ảnh. Hoàn tất bước chiều sâu để lưu vào bộ sưu tập.</p>')
+ view.innerHTML='<h2>'+ (q?'Kết quả':'Bộ sưu tập')+' · '+items.length+'</h2>'+(items.length?'<div class="grid">'+items.map((t,i)=>card(t.url,'#'+(i+1)+' · '+(t.name.endsWith('_effect.png')?'Hiệu ứng':'Phục hồi')+(t.score==null?'':' · '+t.score.toFixed(4)))).join('')+'</div>':'<p>Chưa có ảnh. Hoàn tất bước chiều sâu để lưu vào bộ sưu tập.</p>')
 }
 document.oninput=e=>{const t=e.target;if(t.type==='range'){settings[t.id]=+t.value;t.previousElementSibling.value=t.value}}
 document.onclick=e=>{
@@ -116,8 +116,8 @@ document.onclick=e=>{
  if(!b){
   if(e.target.id==='target'){
    const r=e.target.getBoundingClientRect()
-   if(points.length>=16)return
-   points.push([(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,pointLabel])
+   if(!r.width||!r.height||points.length>=16)return
+   points.push([Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)),pointLabel])
    focused=null;draw(2);return
   }
   if(e.target.matches('article img')){$('dialog img').src=e.target.src;$('dialog').showModal()}
