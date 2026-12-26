@@ -2,10 +2,10 @@ const $=s=>document.querySelector(s),side=$('aside'),view=$('article'),error=$('
 const steps=['Căn chỉnh','Phục hồi','Chiều sâu','Tìm ảnh']
 const examples=['chelsea.png','coffee.png','astronaut.png']
 let stage=0,photos=[],urls=[],aligned,restored,focused,confirmed=false,busy=false
-let settings={mode:"auto",lift:65,highlights:0,strength:7,x:50,y:50,radius:8,cut:0,detail:65}
+let settings={mode:"auto",glare:75,retinex:40,lift:65,highlights:0,strength:7,x:50,y:50,radius:8,cut:0,detail:65}
 let subject='auto',points=[],pointLabel=1
 function resetSubject(){subject='auto';points=[];pointLabel=1;focused=null}
-const labels={full:'Toàn khung',panorama:'Ảnh ghép đã cắt viền',reference:'Tham chiếu',raw:'Trước lọc',ratio:'Sau lọc',inliers:'Inlier',warp:'Sau biến đổi',valid:'Pixel hợp lệ',overlay:'Chồng ảnh',original:'Đầu vào',gaussian:'Gaussian',restored:'Non-local Means',effect:'Hiệu ứng',depth:'Độ sâu · sáng là gần',mask:'Vùng chọn mềm',edge:'Biên chủ thể'}
+const labels={glare:'Mức giảm lóa theo pixel',full:'Toàn khung',panorama:'Ảnh ghép đã cắt viền',reference:'Tham chiếu',raw:'Trước lọc',ratio:'Sau lọc',inliers:'Inlier',warp:'Sau biến đổi',valid:'Pixel hợp lệ',overlay:'Chồng ảnh',original:'Đầu vào',gaussian:'Gaussian',restored:'Non-local Means',effect:'Hiệu ứng',depth:'Độ sâu · sáng là gần',mask:'Vùng chọn mềm',edge:'Biên chủ thể'}
 function escapeText(t){let a=document.createElement('span');a.textContent=t;return a.innerHTML}
 function card(url,label,full=false){
  return '<figure class="'+(full?'primary':'')+'"><img alt="'+label+'" src="'+url+'"><figcaption>'+label+(url.startsWith('/')?'<a download href="'+url+'">↓ Tải</a>':'')+'</figcaption></figure>'
@@ -60,11 +60,12 @@ function draw(n){
    view.innerHTML='<h2>Kết quả căn chỉnh</h2><p>SIFT → lọc tỉ lệ → RANSAC · tối đa 90 đường mỗi hình</p>'+renderImages(aligned,Object.keys(aligned.images).sort((a,b)=>Number(b==='panorama')-Number(a==='panorama')),'panorama')
   }else view.innerHTML='<div class="row"><h2>'+(photos.length?'Ảnh đầu vào':'Không gian làm việc')+'</h2><small>'+(photos.length?photos.length+' ẢNH':'XEM TRƯỚC')+'</small></div>'+(photos.length?'<div class="grid">'+urls.map((url,i)=>card(url,i?'Góc '+(i+1):'Tham chiếu')).join('')+'</div>':'<figure class="hero"><img src="/static/chelsea.png" alt="Chelsea"><span>Ảnh mẫu · Chelsea</span></figure><figcaption>Chọn ảnh mẫu để bắt đầu<button class="light" data-example="0">Thử ảnh này →</button></figcaption>')
  }else if(n===1){
-  side.innerHTML+='<h1>Phục hồi ảnh</h1><label>Chế độ<select id="mode"><option value="auto">Tự động theo nội dung</option><option value="light">Cân bằng ánh sáng</option><option value="night">Ảnh thiếu sáng</option><option value="denoise">Chỉ giảm nhiễu</option><option value="deblur">Khôi phục nét</option></select></label><p>Chế độ tự động ước lượng độ sáng, nhiễu và độ sắc của biên. Chọn chế độ riêng nếu muốn tự chỉnh.</p>'+slider('lift','Nâng sáng vùng tối (%)',0,100)+slider('highlights','Giảm vùng sáng (%)',0,100)+slider('detail','Khôi phục nét (%)',0,100)+slider('strength','Mức khử nhiễu',1,30)+slider('x','Chi tiết ngang (%)',0,100)+slider('y','Chi tiết dọc (%)',0,100)+'<label>Ảnh sạch đối chiếu (tùy chọn)<input type="file" id="clean"></label><button id="run">Phục hồi ảnh</button>'+(restored?'<button id="next" class="light">Chỉnh chiều sâu →</button>':'')
+  side.innerHTML+='<h1>Phục hồi ảnh</h1><label>Chế độ<select id="mode"><option value="auto">Tự động theo nội dung</option><option value="light">Cân bằng ánh sáng</option><option value="night">Ảnh thiếu sáng</option><option value="denoise">Chỉ giảm nhiễu</option><option value="deblur">Khôi phục nét</option></select></label><p>Tự động dò quầng đèn, vùng tối, nhiễu và độ nhòe. Chọn Cân bằng ánh sáng để tự chỉnh.</p>'+slider('lift','Nâng sáng vùng tối (%)',0,100)+slider('glare','Giảm quầng và vệt sáng (%)',0,100)+slider('retinex','Retinex và lọc giữ biên (%)',0,100)+slider('highlights','Giảm vùng sáng (%)',0,100)+slider('detail','Khôi phục nét (%)',0,100)+slider('strength','Mức khử nhiễu',1,30)+slider('x','Chi tiết ngang (%)',0,100)+slider('y','Chi tiết dọc (%)',0,100)+'<label>Ảnh sạch đối chiếu (tùy chọn)<input type="file" id="clean"></label><button id="run">Phục hồi ảnh</button>'+(restored?'<button id="next" class="light">Chỉnh chiều sâu →</button>':'')
   $('#mode').value=settings.mode
   const toggle=()=>{
    const mode=$('#mode').value
    $('#lift').parentElement.hidden=!['night','light'].includes(mode)
+   $('#glare').parentElement.hidden=$('#retinex').parentElement.hidden=$('#lift').parentElement.hidden
    $('#highlights').parentElement.hidden=mode!=='light'
    $('#strength').parentElement.hidden=!['night','denoise'].includes(mode)
    $('#detail').parentElement.hidden=mode!=='deblur'
@@ -72,14 +73,21 @@ function draw(n){
   $('#mode').onchange=e=>{settings.mode=e.target.value;toggle()}
   toggle()
   const night=restored?.mode==='night'
-  labels.gaussian=(night||restored?.mode==='light'||restored?.highlights)?'Gamma':restored?.detail?'Làm nét cơ bản':'Gaussian'
+  labels.gaussian=(night||restored?.mode==='light'||restored?.highlights||restored?.glare||restored?.retinex)?'Gamma':restored?.detail?'Làm nét cơ bản':'Gaussian'
   const applied=[]
+  if(restored?.glare)applied.push('Giảm lóa '+restored.glare+'%')
+  if(restored?.retinex)applied.push('Retinex và lọc giữ biên '+restored.retinex+'%')
   if(restored?.strength)applied.push('Giảm nhiễu '+restored.strength)
   if(restored?.detail)applied.push('Khôi phục nét '+restored.detail+'%')
   if(restored?.lift)applied.push('Nâng sáng '+restored.lift+'%')
   if(restored?.highlights)applied.push('Giảm vùng sáng '+restored.highlights+'%')
   labels.restored=applied.length?'Ảnh phục hồi':'Giữ nguyên ảnh'
-  view.innerHTML=restored?'<p class="status">'+(applied.join(' · ')||'Giữ nguyên ảnh vì mức xử lý bằng 0')+' · Độ sáng trung bình '+restored.before+' → '+restored.after+' / 255</p><h2>So sánh toàn ảnh</h2>'+renderImages(restored,['original','gaussian','restored'])+'<h2>Cùng vùng chi tiết</h2>'+renderImages(restored,['crop_original','crop_gaussian','crop_restored'])+(restored.images.error_original?'<h2>Sai khác tuyệt đối với ảnh sạch</h2>'+renderImages(restored,['error_original','error_gaussian','error_restored']):''):card(aligned.images.panorama||aligned.images.reference,'Ảnh đầu vào')
+  view.innerHTML=restored?'<p class="status">'+(applied.join(' · ')||'Giữ nguyên ảnh vì mức xử lý bằng 0')+' · Độ sáng trung bình '+restored.before+' → '+restored.after+' / 255</p><div class="row"><h2>So sánh toàn ảnh</h2><button class="light" id="compare">Trước và sau</button></div>'+renderImages(restored,['original','gaussian','restored'])+'<h2>Cùng vùng chi tiết</h2>'+renderImages(restored,['crop_original','crop_gaussian','crop_restored'])+(restored.images.error_original?'<h2>Sai khác tuyệt đối với ảnh sạch</h2>'+renderImages(restored,['error_original','error_gaussian','error_restored']):''):card(aligned.images.panorama||aligned.images.reference,'Ảnh đầu vào')
+  if(restored?.images.glare){
+   view.insertAdjacentHTML('beforeend','<h2>Vùng giảm lóa</h2><p>Vùng càng sáng, lượng ánh sáng ước tính đã loại bỏ càng lớn. Phần trăm phía trên là mức chỉnh của bộ lọc.</p>'+renderImages(restored,['glare']))
+  }else if(restored&&['night','light'].includes(settings.mode)&&settings.glare){
+   view.insertAdjacentHTML('beforeend','<p>Không tìm thấy nguồn sáng gây lóa đủ rõ để áp dụng bộ lọc.</p>')
+  }
  }else if(n===2){
   const clicks=subject==='points'
   const selector='<label>Chọn chủ thể<select id="subject"><option value="auto">Tự động · IS-Net</option><option value="points">Bấm vào vật thể · MobileSAM</option><option value="depth">Theo độ gần</option></select></label>'
@@ -116,7 +124,18 @@ document.onclick=e=>{
   return
  }
  task(async()=>{
-  if(['keep','omit','undo'].includes(b.id)){
+  if(b.id==='compare'){
+   const box=document.createElement('dialog')
+   box.id='comparison'
+   box.innerHTML='<button>Đóng ×</button><div class="pair"><figure><h2>Trước phục hồi</h2><img alt="Trước"></figure><figure><h2>Sau phục hồi</h2><img alt="Sau"></figure></div>'
+   const [before,after]=box.querySelectorAll('img')
+   before.src=restored.images.original
+   after.src=restored.images.restored
+   box.querySelector('button').onclick=()=>box.close()
+   box.onclose=()=>box.remove()
+   document.body.append(box)
+   box.showModal()
+  }else if(['keep','omit','undo'].includes(b.id)){
    if(b.id==='undo'){points.pop();focused=null}
    pointLabel=b.id==='omit'?0:1
    draw(2)

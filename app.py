@@ -99,16 +99,23 @@ def restore():
         lift=number('lift',0,100) if 'lift' in request.form else 65
         detail=number('detail',0,100) if 'detail' in request.form else 65
         highlights=number('highlights',0,100) if 'highlights' in request.form else 0
+        glare=number('glare',0,100) if 'glare' in request.form else 0
+        retinex=number('retinex',0,100) if 'retinex' in request.form else 0
         if requested=='auto':
             params=vision.profile(im)
         else:
             params=dict(mode=mode,strength=strength if mode not in ('deblur','light') else 0,
                         lift=lift if mode in ('night','light') else 0,
+                        glare=glare if mode in ('light','night') else 0,
+                        retinex=retinex if mode in ('light','night') else 0,
                         highlights=highlights if mode=='light' else 0,detail=detail if mode=='deblur' else 0)
         out=vision.restore(im,gt=vision.decode(gt.stream) if gt else None,
                            x=number('x',0,100),y=number('y',0,100),**params)
         def brightness(pic):
             return round(float(cv.cvtColor(pic,cv.COLOR_BGR2GRAY).mean()),1)
+        if 'glare' in out and not out['glare'].any():
+            del out['glare']
+            params['glare']=0
         return save(out,**params,before=brightness(im),after=brightness(out['restored']))
 
 @app.post('/focus')

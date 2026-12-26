@@ -1,4 +1,5 @@
 import cv2 as cv
+import lighting
 import numpy as np
 from PIL import Image, ImageOps
 
@@ -160,7 +161,11 @@ def profile(im):
     mode='night' if lift else 'denoise'
     # Only compress upper midtones when a broad part of the image is bright.
     highlights=int(np.clip((median-155)*.9+(high-225)*.45,0,70)) if high>220 else 0
-    return dict(mode=mode,strength=strength,lift=lift,detail=detail,highlights=highlights)
+    _,glare=lighting.evidence(im)
+    # Weight local contrast by exposure. Limit it in very noisy photographs.
+    retinex=round(min(52,lift*.65+glare*.15)*max(0,1-sigma/24))
+    return dict(mode=mode,strength=strength,lift=lift,detail=detail,
+                highlights=highlights,glare=glare,retinex=retinex)
 
 def recover_edges(pic,amount):
     """Limited Richardson-Lucy iterations for mild approximately Gaussian blur."""
@@ -182,18 +187,23 @@ def shadows(pic,lift):
     gain=np.minimum(gain,1/np.maximum(peak,1/255))
     return np.clip(np.rint(pic*gain[:,:,None]),0,255).astype(np.uint8)
 
-def restore(im,strength,gt=None,x=50,y=50,mode='denoise',lift=65,detail=0,highlights=0):
+def restore(im,strength,gt=None,x=50,y=50,mode='denoise',lift=65,detail=0,highlights=0,glare=0,retinex=0):
     h,w=im.shape[:2]
     if gt is not None and im.shape!=gt.shape: raise ValueError('Ảnh sạch phải cùng khung và kích thước.')
     result={'original':im,'gaussian':cv.GaussianBlur(im,(5,5),1.2),
             'restored':cv.fastNlMeansDenoising(im,None,strength,7,15) if strength else im.copy()}
+    mask=None
+    if glare:
+        result['restored'],mask=lighting.deflare(result['restored'],glare)
     if detail:
         result['restored']=recover_edges(result['restored'],detail)
         if mode!='night':
             result['gaussian']=cv.addWeighted(im,1.6,result['gaussian'],-.6,0)
-    if mode in ('night','light') or highlights:
+    if mode in ('night','light') or highlights or glare or retinex:
         result['gaussian']=cv.LUT(im,np.uint8(np.rint(255*(np.arange(256)/255)**(1-lift*.005+highlights*.006))))
-        if lift:
+        if retinex:
+            result['restored']=lighting.retinex(result['restored'],lift,retinex,mask)
+        elif lift:
             result['restored']=shadows(result['restored'],lift)
         if highlights:
             # A monotonic S-curve shoulder, preserving true black and white.
@@ -206,5 +216,7 @@ def restore(im,strength,gt=None,x=50,y=50,mode='denoise',lift=65,detail=0,highli
     for name,pic in list(result.items()):
         result['crop_'+name]=pic[cy-r:cy+r,cx-r:cx+r]
         if gt is not None: result['error_'+name]=cv.absdiff(gt,pic)
+    if mask is not None:
+        result['glare']=mask
     return result
 
