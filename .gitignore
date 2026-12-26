@@ -1,0 +1,10 @@
+.venv/
+weights/
+samples/
+runtime/
+__pycache__/
+.pytest_cache/
+*.log
+*.zip
+tmp/
+
